@@ -1,4 +1,11 @@
+
 # Environment variables
 .env
 .env.*
-!.env.examplenode_modules/
+!.env.example
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
