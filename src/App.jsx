@@ -29,6 +29,7 @@ const [repaymentNote, setRepaymentNote] = useState('')
   const [profilePhoto, setProfilePhoto] = useState(null)
 const [photoPreview, setPhotoPreview] = useState('')
 const [profilePhotoUrl, setProfilePhotoUrl] = useState('')
+const [borrowerPhotoUrls, setBorrowerPhotoUrls] = useState({})
 const [showAddLoanForm, setShowAddLoanForm] = useState(false)
 const [newLoanItem, setNewLoanItem] = useState('')
 const [newLoanQuantity, setNewLoanQuantity] = useState('')
@@ -78,6 +79,28 @@ useEffect(() => {
 
   loadProfilePhoto()
 }, [selectedBorrower])
+
+useEffect(() => {
+  async function loadBorrowerPhotos() {
+    const photoEntries = await Promise.all(
+      borrowers
+        .filter(b => b.photo_path)
+        .map(async b => {
+          const { data, error } = await supabase.storage
+            .from('profile-photos')
+            .createSignedUrl(b.photo_path, 3600)
+
+          if (error) return [b.id, '']
+
+          return [b.id, data.signedUrl]
+        })
+    )
+
+    setBorrowerPhotoUrls(Object.fromEntries(photoEntries))
+  }
+
+  loadBorrowerPhotos()
+}, [borrowers])
 
   async function loadData() {
     const [b, l, r] = await Promise.all([
@@ -359,8 +382,10 @@ const totalPaid = 0
     return (
       <div className="app">
         <main className="main">
-          <h1>My Private Debt Book</h1>
-          <p>ကိုယ်ပိုင် အကြွေးစာရင်း</p>
+<div className="login-header">
+  <h1>My Private Debt Book</h1>
+  <p>ကိုယ်ပိုင် အကြွေးစာရင်း</p>
+</div>
           <form className="borrower-form" onSubmit={login}>
             <h2>အကောင့်ဝင်ရန်</h2>
             <label>Email</label>
@@ -405,7 +430,16 @@ const totalPaid = 0
           </button>
         </div>
 
-        <section className="stats">
+<div className="debt-banner">
+  <div>
+    <p>စုစုပေါင်း ကျန်ရှိသောအကြွေး</p>
+    <h1>RM {balance.toLocaleString()}</h1>
+    <span>လက်ရှိ အကြွေးစာရင်း</span>
+  </div>
+  <div className="debt-banner-icon">💰</div>
+</div>
+
+<section className="stats-container">
           <div className="stat-card">
             <span>စုစုပေါင်း ချေးငွေ</span>
             <h2>RM {totalDebt.toLocaleString()}</h2>
@@ -427,83 +461,111 @@ const totalPaid = 0
         {message && <p>{message}</p>}
 
         {showForm && (
-          <form className="borrower-form" onSubmit={addBorrower}>
-            <h2>ချေးယူသူအသစ်နှင့် အကြွေးစာရင်းထည့်ရန်</h2>
 
-            <label>ချေးယူသူအမည်</label>
-            <input value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder="အမည်ထည့်ပါ" required />
+<form className="borrower-form" onSubmit={addBorrower}>
+  <h2>ချေးယူသူအသစ်နှင့် အကြွေးစာရင်းထည့်ရန်</h2>
 
-            <label>ဖုန်းနံပါတ်</label>
-            <label>Profile ဓာတ်ပုံ</label>
-<input
-  type="file"
-  accept="image/*"
-  onChange={(e) => {
-    const file = e.target.files[0]
-    if (file) {
-      setProfilePhoto(file)
-      setPhotoPreview(URL.createObjectURL(file))
-    }
-  }}
-/>
+  <label>ချေးယူသူအမည်</label>
+  <input
+    value={name}
+    onChange={e => setName(e.target.value)}
+    placeholder="အမည်ထည့်ပါ"
+    required
+  />
 
-{photoPreview && (
-  <img
-    src={photoPreview}
-    alt="Profile"
-    style={{
-      width: '100px',
-      height: '100px',
-      objectFit: 'cover',
-      borderRadius: '50%'
+  <label>ဖုန်းနံပါတ်</label>
+  <input
+    value={phone}
+    onChange={e => setPhone(e.target.value)}
+    placeholder="ဖုန်းနံပါတ်ထည့်ပါ"
+  />
+
+  <label>Profile ဓာတ်ပုံ</label>
+  <input
+    type="file"
+    accept="image/*"
+    onChange={e => {
+      const file = e.target.files[0]
+      if (file) {
+        setProfilePhoto(file)
+        setPhotoPreview(URL.createObjectURL(file))
+      }
     }}
   />
-)}
-            <input value={phone}
-              onChange={e => setPhone(e.target.value)}
-              placeholder="ဖုန်းနံပါတ်ထည့်ပါ" />
 
-            <label>ဘယ်ပစ္စည်းယူသလဲ</label>
-            <input value={itemName}
-              onChange={e => setItemName(e.target.value)}
-              placeholder="ဥပမာ - ဆန်၊ ဆီ၊ ဖုန်း" required />
+  {photoPreview && (
+    <img
+      src={photoPreview}
+      alt="Profile"
+      style={{
+        width: '100px',
+        height: '100px',
+        objectFit: 'cover',
+        borderRadius: '50%'
+      }}
+    />
+  )}
 
-            <label>အရေအတွက်</label>
-            <input value={quantity}
-              onChange={e => setQuantity(e.target.value)}
-              placeholder="ဥပမာ - ၂ အိတ်၊ ၃ ခု" required />
+  <label>ဘယ်ပစ္စည်းယူသလဲ</label>
+  <input
+    value={itemName}
+    onChange={e => setItemName(e.target.value)}
+    placeholder="ဥပမာ - ဆန်၊ ဆီ၊ ဖုန်း"
+    required
+  />
 
-            <label>စုစုပေါင်းတန်ဖိုး (RM)</label>
-            <input type="number" min="0.01" step="0.01"
-              value={amount}
-              onChange={e => setAmount(e.target.value)}
-              placeholder="ဥပမာ - 500" required />
+  <label>အရေအတွက်</label>
+  <input
+    value={quantity}
+    onChange={e => setQuantity(e.target.value)}
+    placeholder="ဥပမာ - ၂ အိတ်၊ ၃ ခု"
+    required
+  />
 
-            <label>ချေးယူသည့်နေ့</label>
-            <input type="date" value={loanDate}
-              onChange={e => setLoanDate(e.target.value)} required />
+  <label>စုစုပေါင်းတန်ဖိုး (RM)</label>
+  <input
+    type="number"
+    min="0.01"
+    step="0.01"
+    value={amount}
+    onChange={e => setAmount(e.target.value)}
+    placeholder="ဥပမာ - 500"
+    required
+  />
 
-            <label>မှတ်ချက်</label>
-            <input value={note}
-              onChange={e => setNote(e.target.value)}
-              placeholder="မှတ်ချက်ထည့်ပါ" />
+  <label>ချေးယူသည့်နေ့ (နေ့/လ/နှစ်)</label>
+  <input
+    type="text"
+    value={loanDate}
+    onChange={e => setLoanDate(e.target.value)}
+    placeholder="DD/MM/YYYY"
+    required
+  />
 
-            <div className="form-actions">
-              <button type="button" className="cancel-button"
-                onClick={() => setShowForm(false)}>
-                မလုပ်တော့ပါ
-              </button>
-              <button type="submit" className="add-button">
-                သိမ်းမည်
-              </button>
-            </div>
-          </form>
+  <label>မှတ်ချက်</label>
+  <input
+    value={note}
+    onChange={e => setNote(e.target.value)}
+    placeholder="မှတ်ချက်ထည့်ပါ"
+  />
+
+  <div className="form-actions">
+    <button
+      type="button"
+      className="cancel-button"
+      onClick={() => setShowForm(false)}
+    >
+      မလုပ်တော့ပါ
+    </button>
+    <button type="submit" className="add-button">
+      သိမ်းမည်
+    </button>
+  </div>
+</form>
         )}
 
 <section className="list-section">
-  <h2>ချေးယူသူများစာရင်း</h2>
+{!showForm && <h2>ချေးယူသူများစာရင်း</h2>}
 
   {selectedBorrower ? (
     <div className="borrower-form">
@@ -613,11 +675,24 @@ const totalPaid = 0
 
     <label>ချေးယူသည့်နေ့</label>
     <input
-      type="date"
-      value={newLoanDate}
-      onChange={e => setNewLoanDate(e.target.value)}
-      required
-    />
+
+  type="text"
+  placeholder="DD/MM/YYYY"
+  value={newLoanDate.split('-').reverse().join('/')}
+  onChange={e => {
+    const value = e.target.value
+    const parts = value.split('/')
+
+    if (parts.length === 3) {
+      const [day, month, year] = parts
+
+      if (day.length === 2 && month.length === 2 && year.length === 4) {
+        setNewLoanDate(`${year}-${month}-${day}`)
+      }
+    }
+  }}
+  required
+/>
 
     <label>မှတ်ချက်</label>
     <input
@@ -690,7 +765,8 @@ const totalPaid = 0
 
     <label>ပြန်ဆပ်သည့်နေ့</label>
     <input
-      type="date"
+type="date"
+lang="en-GB"
       value={paymentDate}
       onChange={e => setPaymentDate(e.target.value)}
       required
@@ -738,63 +814,65 @@ const totalPaid = 0
     ) : (
 
  <>
-  <h3>လက်ရှိ အကြွေးကျန်သူများ</h3>
+{!showForm && <h3>လက်ရှိ အကြွေးကျန်သူများ</h3>}
 
+{showForm ? null : (
+  <div className="borrower-card-grid">
   {borrowers.filter(b => {
     const borrowerLoans = loans.filter(
       loan => loan.borrower_id === b.id
     )
     const loanIds = borrowerLoans.map(loan => loan.id)
+
     const debt = borrowerLoans.reduce(
       (sum, loan) => sum + Number(loan.amount || 0), 0
     )
+
     const paid = repayments
       .filter(p => loanIds.includes(p.loan_id))
       .reduce((sum, p) => sum + Number(p.amount || 0), 0)
 
     return debt - paid > 0.009
-  }).map(b => (
-    <div className="borrower-row" key={b.id}>
-      <strong>{b.name}</strong>
-      <p>{b.phone || 'ဖုန်းနံပါတ် မရှိပါ'}</p>
-      <button
-        type="button"
-        className="add-button"
-        onClick={() => setSelectedBorrower(b)}
-      >
-        Profile ကြည့်ရန် →
-      </button>
-    </div>
-  ))}
-
-  <h3>အကြွေးကြေပြီးသူများ (History)</h3>
-
-  {borrowers.filter(b => {
+  }).map(b => {
     const borrowerLoans = loans.filter(
       loan => loan.borrower_id === b.id
     )
-    const loanIds = borrowerLoans.map(loan => loan.id)
-    const debt = borrowerLoans.reduce(
-      (sum, loan) => sum + Number(loan.amount || 0), 0
-    )
-    const paid = repayments
-      .filter(p => loanIds.includes(p.loan_id))
-      .reduce((sum, p) => sum + Number(p.amount || 0), 0)
 
-    return borrowerLoans.length > 0 && debt - paid <= 0.009
-  }).map(b => (
-    <div className="borrower-row" key={b.id}>
-      <strong>{b.name}</strong>
-      <p>{b.phone || 'ဖုန်းနံပါတ် မရှိပါ'}</p>
-      <button
-        type="button"
-        className="add-button"
+    const remaining = borrowerLoans.reduce(
+      (sum, loan) => {
+        const loanPaid = repayments
+          .filter(p => p.loan_id === loan.id)
+          .reduce((total, p) => total + Number(p.amount || 0), 0)
+
+        return sum + Math.max(0, Number(loan.amount) - loanPaid)
+      }, 0
+    )
+
+    return (
+      <div className="borrower-card" key={b.id}
         onClick={() => setSelectedBorrower(b)}
-      >
-        History ကြည့်ရန် →
-      </button>
-    </div>
-  ))}
+        style={{ cursor: 'pointer', textAlign: 'center' }}>
+
+        {b.photo_path ? (
+          <img
+            src={borrowerPhotoUrls[b.id]}
+            alt={b.name}
+            className="borrower-photo"
+          />
+        ) : (
+          <div className="borrower-photo-placeholder">👤</div>
+        )}
+
+        <h3>{b.name}</h3>
+        <p>{b.phone || 'ဖုန်းနံပါတ် မရှိပါ'}</p>
+        <strong>ကျန်ငွေ RM {remaining.toLocaleString()}</strong>
+        <p>အသေးစိတ်ကြည့်ရန် →</p>
+      </div>
+    )
+  })}
+</div>
+)}
+
 </>
     )
   )}

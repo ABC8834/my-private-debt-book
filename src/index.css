@@ -109,3 +109,66 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+
+.borrower-card {
+  width: 160px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin: 10px auto;
+  padding: 12px;
+  border-radius: 14px;
+  background: white;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.borrower-photo,
+.borrower-photo-placeholder {
+  width: 65px;
+  height: 65px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ecfdf5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+}
+
+.borrower-card h3 {
+  font-size: 16px;
+  margin: 3px 0;
+}
+
+.borrower-card p {
+  font-size: 13px;
+  margin: 2px 0;
+}
+
+/* LOGIN PROFESSIONAL HEADER */
+
+.login-header {
+  text-align: center;
+  padding: 35px 20px;
+  background: linear-gradient(135deg, #047857, #10b981);
+  color: white;
+  border-radius: 0 0 25px 25px;
+  margin-bottom: 20px;
+}
+
+.login-header h1 {
+  font-size: 27px;
+  font-weight: 800;
+  margin: 0 0 10px;
+  color: white;
+}
+
+.login-header p {
+  color: #d1fae5;
+  font-size: 15px;
+  margin: 0;
+}
