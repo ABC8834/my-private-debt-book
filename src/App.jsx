@@ -107,12 +107,25 @@ useEffect(() => {
 
     if (error) setMessage(error.message)
   }
+
 async function addRepayment(e) {
   e.preventDefault()
   setMessage('')
 
   if (!selectedLoan || Number(repaymentAmount) <= 0) {
     setMessage('ပြန်ဆပ်ငွေကို မှန်ကန်စွာ ဖြည့်ပါ။')
+    return
+  }
+
+  const { data: currentLoan, error: loanError } = await supabase
+    .from('loans')
+    .select('borrower_id')
+    .eq('id', selectedLoan)
+    .eq('owner_id', session.user.id)
+    .single()
+
+  if (loanError || !currentLoan) {
+    setMessage('အကြွေးမှတ်တမ်း ရှာမတွေ့ပါ။')
     return
   }
 
@@ -129,14 +142,90 @@ async function addRepayment(e) {
     return
   }
 
+  const { data: loans, error: loansError } = await supabase
+    .from('loans')
+    .select('id, amount')
+    .eq('borrower_id', currentLoan.borrower_id)
+    .eq('owner_id', session.user.id)
+
+  if (loansError || !loans) {
+    setMessage('အကြွေးလက်ကျန် စစ်မရပါ။')
+    await loadData()
+    return
+  }
+
+  const loanIds = loans.map(loan => loan.id)
+
+  const { data: payments, error: paymentsError } = await supabase
+    .from('repayments')
+    .select('loan_id, amount')
+    .in('loan_id', loanIds)
+    .eq('owner_id', session.user.id)
+
+  if (paymentsError || !payments) {
+    setMessage('ပြန်ဆပ်မှတ်တမ်း စစ်မရပါ။')
+    await loadData()
+    return
+  }
+
+  const allPaid = loans.every(loan => {
+    const paid = payments
+      .filter(p => p.loan_id === loan.id)
+      .reduce((sum, p) => sum + Number(p.amount), 0)
+
+    return Number(loan.amount) - paid <= 0.009
+  })
+
+  if (allPaid) {
+    const { error: deletePaymentsError } = await supabase
+      .from('repayments')
+      .delete()
+      .in('loan_id', loanIds)
+      .eq('owner_id', session.user.id)
+
+    if (deletePaymentsError) {
+      setMessage('ပြန်ဆပ်မှတ်တမ်း ဖျက်မရပါ: ' + deletePaymentsError.message)
+      await loadData()
+      return
+    }
+
+    const { error: deleteLoansError } = await supabase
+      .from('loans')
+      .delete()
+      .in('id', loanIds)
+      .eq('owner_id', session.user.id)
+
+    if (deleteLoansError) {
+      setMessage('အကြွေးမှတ်တမ်း ဖျက်မရပါ: ' + deleteLoansError.message)
+      await loadData()
+      return
+    }
+
+    const { error: deleteBorrowerError } = await supabase
+      .from('borrowers')
+      .delete()
+      .eq('id', currentLoan.borrower_id)
+      .eq('owner_id', session.user.id)
+
+    if (deleteBorrowerError) {
+      setMessage('လူအမည် ဖျက်မရပါ: ' + deleteBorrowerError.message)
+      await loadData()
+      return
+    }
+
+    setMessage('အကြွေးအားလုံးကျေပြီး မှတ်တမ်းအားလုံး ဖျက်ပြီးပါပြီ။')
+  } else {
+    setMessage('ပြန်ဆပ်ငွေ သိမ်းပြီးပါပြီ။')
+  }
+
   setRepaymentAmount('')
   setRepaymentNote('')
   setShowRepaymentForm(false)
   setSelectedLoan(null)
-  setMessage('ပြန်ဆပ်ငွေ အောင်မြင်စွာ သိမ်းပြီးပါပြီ။')
 
   await loadData()
 }
+
 async function addLoanToBorrower(e) {
   e.preventDefault()
   setMessage('')
