@@ -1,0 +1,713 @@
+import { useState, useEffect } from 'react'
+import './App.css'
+import { supabase } from './supabase'
+
+function App() {
+  const [session, setSession] = useState(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [borrowers, setBorrowers] = useState([])
+  const [selectedBorrower, setSelectedBorrower] = useState(null)
+  const [loans, setLoans] = useState([])
+  const [repayments, setRepayments] = useState([])
+  const [showForm, setShowForm] = useState(false)
+  const [showRepaymentForm, setShowRepaymentForm] = useState(false)
+const [selectedLoan, setSelectedLoan] = useState(null)
+const [repaymentAmount, setRepaymentAmount] = useState('')
+const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10))
+const [repaymentNote, setRepaymentNote] = useState('')
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [itemName, setItemName] = useState('')
+  const [quantity, setQuantity] = useState('')
+  const [amount, setAmount] = useState('')
+  const [loanDate, setLoanDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  )
+  const [note, setNote] = useState('')
+  const [profilePhoto, setProfilePhoto] = useState(null)
+const [photoPreview, setPhotoPreview] = useState('')
+const [profilePhotoUrl, setProfilePhotoUrl] = useState('')
+const [showAddLoanForm, setShowAddLoanForm] = useState(false)
+const [newLoanItem, setNewLoanItem] = useState('')
+const [newLoanQuantity, setNewLoanQuantity] = useState('')
+const [newLoanAmount, setNewLoanAmount] = useState('')
+const [newLoanDate, setNewLoanDate] = useState(
+  new Date().toISOString().slice(0, 10)
+)
+const [newLoanNote, setNewLoanNote] = useState('')
+  const [message, setMessage] = useState('')
+ 
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setLoading(false)
+    })
+
+    const { data: listener } =
+      supabase.auth.onAuthStateChange((_event, session) => {
+        setSession(session)
+      })
+
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (session) loadData()
+  }, [session])
+useEffect(() => {
+  async function loadProfilePhoto() {
+    if (!selectedBorrower?.photo_path) {
+      setProfilePhotoUrl('')
+      return
+    }
+
+    const { data, error } = await supabase.storage
+      .from('profile-photos')
+      .createSignedUrl(selectedBorrower.photo_path, 3600)
+
+    if (error) {
+      console.log('Photo error:', error.message)
+      setProfilePhotoUrl('')
+      return
+    }
+
+    setProfilePhotoUrl(data.signedUrl)
+  }
+
+  loadProfilePhoto()
+}, [selectedBorrower])
+
+  async function loadData() {
+    const [b, l, r] = await Promise.all([
+      supabase.from('borrowers').select('*').order('created_at', { ascending: false }),
+      supabase.from('loans').select('*'),
+      supabase.from('repayments').select('*')
+    ])
+
+    if (b.error || l.error || r.error) {
+      setMessage('စာရင်းဖတ်မရပါ။ Database ကို ပြန်စစ်ပါ။')
+      return
+    }
+
+    setBorrowers(b.data || [])
+    setLoans(l.data || [])
+    setRepayments(r.data || [])
+  }
+
+  async function login(e) {
+    e.preventDefault()
+    setMessage('')
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    })
+
+    if (error) setMessage(error.message)
+  }
+async function addRepayment(e) {
+  e.preventDefault()
+  setMessage('')
+
+  if (!selectedLoan || Number(repaymentAmount) <= 0) {
+    setMessage('ပြန်ဆပ်ငွေကို မှန်ကန်စွာ ဖြည့်ပါ။')
+    return
+  }
+
+  const { error } = await supabase.from('repayments').insert({
+    owner_id: session.user.id,
+    loan_id: selectedLoan,
+    amount: Number(repaymentAmount),
+    payment_date: paymentDate,
+    note: repaymentNote.trim()
+  })
+
+  if (error) {
+    setMessage('ပြန်ဆပ်ငွေ သိမ်းမရပါ: ' + error.message)
+    return
+  }
+
+  setRepaymentAmount('')
+  setRepaymentNote('')
+  setShowRepaymentForm(false)
+  setSelectedLoan(null)
+  setMessage('ပြန်ဆပ်ငွေ အောင်မြင်စွာ သိမ်းပြီးပါပြီ။')
+
+  await loadData()
+}
+async function addLoanToBorrower(e) {
+  e.preventDefault()
+  setMessage('')
+
+  if (!selectedBorrower || !newLoanItem.trim() ||
+      !newLoanQuantity.trim() || Number(newLoanAmount) <= 0) {
+    setMessage('အချက်အလက်များ မှန်ကန်စွာ ဖြည့်ပါ။')
+    return
+  }
+
+  const { error } = await supabase.from('loans').insert({
+    owner_id: session.user.id,
+    borrower_id: selectedBorrower.id,
+    item_name: newLoanItem.trim(),
+    quantity: newLoanQuantity.trim(),
+    amount: Number(newLoanAmount),
+    loan_date: newLoanDate,
+    note: newLoanNote.trim()
+  })
+
+  if (error) {
+    setMessage('အကြွေးထပ်ထည့်မရပါ: ' + error.message)
+    return
+  }
+
+  setNewLoanItem('')
+  setNewLoanQuantity('')
+  setNewLoanAmount('')
+  setNewLoanNote('')
+  setShowAddLoanForm(false)
+  setMessage('အကြွေးအသစ် အောင်မြင်စွာ ထည့်ပြီးပါပြီ။')
+
+  await loadData()
+}
+  async function logout() {
+    await supabase.auth.signOut()
+  }
+
+  async function addBorrower(e) {
+  e.preventDefault()
+  setMessage('')
+
+  if (
+    !name.trim() ||
+    !itemName.trim() ||
+    Number(amount) <= 0 ||
+    !quantity.trim()
+  ) {
+    setMessage('အချက်အလက်အားလုံး မှန်ကန်စွာ ဖြည့်ပါ။')
+    return
+  }
+if (!session?.user?.id) {
+  setMessage('အကောင့်ဝင်မှု မမှန်ပါ။ ပြန်ဝင်ပါ။')
+  return
+}
+  const user = session.user
+
+ let photoPath = null
+
+if (profilePhoto) {
+  const filePath = `${user.id}/${Date.now()}-${profilePhoto.name}`
+
+  const { data: uploadedPhoto, error: photoError } =
+    await supabase.storage
+      .from('profile-photos')
+      .upload(filePath, profilePhoto)
+
+  if (photoError) {
+    setMessage('ဓာတ်ပုံသိမ်းမရပါ: ' + photoError.message)
+    return
+  }
+
+  photoPath = uploadedPhoto.path
+}
+
+const { data: borrower, error: borrowerError } =
+  await supabase.from('borrowers').insert({
+    owner_id: user.id,
+    name: name.trim(),
+    phone: phone.trim(),
+    photo_path: photoPath
+  }).select().single()
+  if (borrowerError) {
+    setMessage('သိမ်းမရပါ: ' + borrowerError.message)
+    return
+  }
+
+  const { error: loanError } = await supabase.from('loans').insert({
+    owner_id: user.id,
+    borrower_id: borrower.id,
+    item_name: itemName.trim(),
+    quantity: quantity.trim(),
+    amount: Number(amount),
+    loan_date: loanDate,
+    note: note.trim()
+  })
+
+  if (loanError) {
+    setMessage('ချေးငွေ သိမ်းမရပါ: ' + loanError.message)
+    return
+  }
+
+  setName('')
+  setPhone('')
+  setItemName('')
+  setQuantity('')
+  setAmount('')
+  setNote('')
+  setShowForm(false)
+  setMessage('အောင်မြင်စွာ သိမ်းပြီးပါပြီ။')
+
+  await loadData()
+}
+
+  const totalDebt = loans.reduce((sum, loan) =>
+    sum + Number(loan.amount || 0), 0)
+
+  const totalPaid = repayments.reduce((sum, payment) =>
+    sum + Number(payment.amount || 0), 0)
+
+  const balance = totalDebt - totalPaid
+
+  if (loading) return <div className="app">ခဏစောင့်ပါ...</div>
+
+  if (!session) {
+    return (
+      <div className="app">
+        <main className="main">
+          <h1>My Private Debt Book</h1>
+          <p>ကိုယ်ပိုင် အကြွေးစာရင်း</p>
+          <form className="borrower-form" onSubmit={login}>
+            <h2>အကောင့်ဝင်ရန်</h2>
+            <label>Email</label>
+            <input type="email" value={email}
+              onChange={e => setEmail(e.target.value)} required />
+            <label>Password</label>
+            <input type="password" value={password}
+              onChange={e => setPassword(e.target.value)} required />
+            <button className="add-button" type="submit">
+              ဝင်မည်
+            </button>
+            {message && <p>{message}</p>}
+          </form>
+        </main>
+      </div>
+    )
+  }
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="brand">
+          <div className="brand-icon">M</div>
+          <div>
+            <h2>My Private Debt Book</h2>
+            <p>ကိုယ်ပိုင် အကြွေးစာရင်း</p>
+          </div>
+        </div>
+        <div className="currency">RM (MYR)</div>
+        <button onClick={logout}>ထွက်မည်</button>
+      </header>
+
+      <main className="main">
+        <div className="welcome">
+          <div>
+            <h1>မင်္ဂလာပါ 👋</h1>
+            <p>သင့်ရဲ့ အကြွေးစာရင်းကို စီမံခန့်ခွဲပါ။</p>
+          </div>
+          <button className="add-button"
+            onClick={() => setShowForm(true)}>
+            + လူသစ်ထည့်ရန်
+          </button>
+        </div>
+
+        <section className="stats">
+          <div className="stat-card">
+            <span>စုစုပေါင်း ချေးငွေ</span>
+            <h2>RM {totalDebt.toLocaleString()}</h2>
+          </div>
+          <div className="stat-card">
+            <span>ချေးယူသူဦးရေ</span>
+            <h2>{borrowers.length} ဦး</h2>
+          </div>
+          <div className="stat-card">
+            <span>ပြန်ရရှိပြီးငွေ</span>
+            <h2>RM {totalPaid.toLocaleString()}</h2>
+          </div>
+          <div className="stat-card">
+            <span>ကျန်ရှိသောအကြွေး</span>
+            <h2>RM {balance.toLocaleString()}</h2>
+          </div>
+        </section>
+
+        {message && <p>{message}</p>}
+
+        {showForm && (
+          <form className="borrower-form" onSubmit={addBorrower}>
+            <h2>ချေးယူသူအသစ်နှင့် အကြွေးစာရင်းထည့်ရန်</h2>
+
+            <label>ချေးယူသူအမည်</label>
+            <input value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="အမည်ထည့်ပါ" required />
+
+            <label>ဖုန်းနံပါတ်</label>
+            <label>Profile ဓာတ်ပုံ</label>
+<input
+  type="file"
+  accept="image/*"
+  onChange={(e) => {
+    const file = e.target.files[0]
+    if (file) {
+      setProfilePhoto(file)
+      setPhotoPreview(URL.createObjectURL(file))
+    }
+  }}
+/>
+
+{photoPreview && (
+  <img
+    src={photoPreview}
+    alt="Profile"
+    style={{
+      width: '100px',
+      height: '100px',
+      objectFit: 'cover',
+      borderRadius: '50%'
+    }}
+  />
+)}
+            <input value={phone}
+              onChange={e => setPhone(e.target.value)}
+              placeholder="ဖုန်းနံပါတ်ထည့်ပါ" />
+
+            <label>ဘယ်ပစ္စည်းယူသလဲ</label>
+            <input value={itemName}
+              onChange={e => setItemName(e.target.value)}
+              placeholder="ဥပမာ - ဆန်၊ ဆီ၊ ဖုန်း" required />
+
+            <label>အရေအတွက်</label>
+            <input value={quantity}
+              onChange={e => setQuantity(e.target.value)}
+              placeholder="ဥပမာ - ၂ အိတ်၊ ၃ ခု" required />
+
+            <label>စုစုပေါင်းတန်ဖိုး (RM)</label>
+            <input type="number" min="0.01" step="0.01"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              placeholder="ဥပမာ - 500" required />
+
+            <label>ချေးယူသည့်နေ့</label>
+            <input type="date" value={loanDate}
+              onChange={e => setLoanDate(e.target.value)} required />
+
+            <label>မှတ်ချက်</label>
+            <input value={note}
+              onChange={e => setNote(e.target.value)}
+              placeholder="မှတ်ချက်ထည့်ပါ" />
+
+            <div className="form-actions">
+              <button type="button" className="cancel-button"
+                onClick={() => setShowForm(false)}>
+                မလုပ်တော့ပါ
+              </button>
+              <button type="submit" className="add-button">
+                သိမ်းမည်
+              </button>
+            </div>
+          </form>
+        )}
+
+<section className="list-section">
+  <h2>ချေးယူသူများစာရင်း</h2>
+
+  {selectedBorrower ? (
+    <div className="borrower-form">
+      <button
+        type="button"
+        className="cancel-button"
+        onClick={() => setSelectedBorrower(null)}
+      >
+        ← စာရင်းသို့ပြန်သွားရန်
+      </button>
+
+<h2>အကြွေးသမား Profile</h2>
+
+{profilePhotoUrl && (
+  <img
+    src={profilePhotoUrl}
+    alt="Profile"
+    style={{
+      width: '120px',
+      height: '120px',
+      borderRadius: '50%',
+      objectFit: 'cover',
+      margin: '10px auto',
+      display: 'block'
+    }}
+  />
+)}
+
+<h3>{selectedBorrower.name}</h3>
+<p>ဖုန်းနံပါတ် - {selectedBorrower.phone || 'မရှိပါ'}</p>
+
+      {(() => {
+        const profileLoans = loans.filter(
+          loan => loan.borrower_id === selectedBorrower.id
+        )
+
+        const profileLoanIds = profileLoans.map(loan => loan.id)
+
+        const profilePayments = repayments.filter(
+          payment => profileLoanIds.includes(payment.loan_id)
+        )
+
+        const debt = profileLoans.reduce(
+          (sum, loan) => sum + Number(loan.amount || 0), 0
+        )
+
+        const paid = profilePayments.reduce(
+          (sum, payment) => sum + Number(payment.amount || 0), 0
+        )
+
+        return (
+          <>
+            <div className="stats">
+              <div className="stat-card">
+                <span>စုစုပေါင်းအကြွေး</span>
+                <h2>RM {debt.toLocaleString()}</h2>
+              </div>
+
+              <div className="stat-card">
+                <span>ပြန်ဆပ်ပြီး</span>
+                <h2>RM {paid.toLocaleString()}</h2>
+              </div>
+
+              <div className="stat-card">
+                <span>ကျန်ငွေ</span>
+                <h2>RM {(debt - paid).toLocaleString()}</h2>
+              </div>
+            </div>
+
+            <h3>အကြွေးယူထားသည့် မှတ်တမ်းများ</h3>
+
+            <button
+  type="button"
+  className="add-button"
+  onClick={() => setShowAddLoanForm(!showAddLoanForm)}
+>
+  + အကြွေးထပ်ယူရန်
+</button>
+
+{showAddLoanForm && (
+  <form className="borrower-form" onSubmit={addLoanToBorrower}>
+    <h3>အကြွေးအသစ်ထည့်ရန်</h3>
+
+    <label>ပစ္စည်းအမည်</label>
+    <input
+      value={newLoanItem}
+      onChange={e => setNewLoanItem(e.target.value)}
+      required
+    />
+
+    <label>အရေအတွက်</label>
+    <input
+      value={newLoanQuantity}
+      onChange={e => setNewLoanQuantity(e.target.value)}
+      required
+    />
+
+    <label>ငွေပမာဏ (RM)</label>
+    <input
+      type="number"
+      min="0.01"
+      step="0.01"
+      value={newLoanAmount}
+      onChange={e => setNewLoanAmount(e.target.value)}
+      required
+    />
+
+    <label>ချေးယူသည့်နေ့</label>
+    <input
+      type="date"
+      value={newLoanDate}
+      onChange={e => setNewLoanDate(e.target.value)}
+      required
+    />
+
+    <label>မှတ်ချက်</label>
+    <input
+      value={newLoanNote}
+      onChange={e => setNewLoanNote(e.target.value)}
+    />
+
+    <button type="submit" className="add-button">
+      သိမ်းမည်
+    </button>
+  </form>
+)}
+
+            {profileLoans.map(loan => {
+              const loanPayments = profilePayments.filter(
+                payment => payment.loan_id === loan.id
+              )
+
+              const loanPaid = loanPayments.reduce(
+                (sum, payment) => sum + Number(payment.amount || 0), 0
+              )
+
+              return (
+                <div className="borrower-row" key={loan.id}>
+                  <strong>{loan.item_name}</strong>
+                  <p>အရေအတွက် - {loan.quantity}</p>
+                  <p>တန်ဖိုး - RM {Number(loan.amount).toLocaleString()}</p>
+                  <p>ယူသည့်နေ့ - {loan.loan_date}</p>
+                  <p>ပြန်ဆပ်ပြီး - RM {loanPaid.toLocaleString()}</p>
+                  <p>ကျန်ငွေ - RM {(Number(loan.amount) - loanPaid).toLocaleString()}</p>
+
+                  <h4>ပြန်ဆပ်ထားသည့် မှတ်တမ်း</h4>
+
+                  {loanPayments.length === 0 ? (
+                    <p>ပြန်ဆပ်ထားမှု မရှိသေးပါ။</p>
+                  ) : (
+                    loanPayments.map(payment => (
+                      <p key={payment.id}>
+                        RM {Number(payment.amount).toLocaleString()}
+                        {' | '}{payment.payment_date}
+                        {' | '}{payment.note || ''}
+                      </p>
+                    ))
+                  )}
+
+                  <button
+                    type="button"
+                    className="add-button"
+                    onClick={() => {
+                      setSelectedLoan(loan.id)
+                      setShowRepaymentForm(true)
+                    }}
+                  >
+                    + ပြန်ဆပ်ငွေထည့်ရန်
+                  </button>
+
+{showRepaymentForm && selectedLoan === loan.id && (
+  <form className="borrower-form" onSubmit={addRepayment}>
+    <h3>ပြန်ဆပ်ငွေထည့်ရန်</h3>
+
+    <label>ပြန်ဆပ်ငွေ (RM)</label>
+    <input
+      type="number"
+      min="0.01"
+      step="0.01"
+      value={repaymentAmount}
+      onChange={e => setRepaymentAmount(e.target.value)}
+      required
+    />
+
+    <label>ပြန်ဆပ်သည့်နေ့</label>
+    <input
+      type="date"
+      value={paymentDate}
+      onChange={e => setPaymentDate(e.target.value)}
+      required
+    />
+
+    <label>မှတ်ချက်</label>
+    <input
+      value={repaymentNote}
+      onChange={e => setRepaymentNote(e.target.value)}
+    />
+
+    <div className="form-actions">
+      <button
+        type="button"
+        className="cancel-button"
+        onClick={() => {
+          setShowRepaymentForm(false)
+          setSelectedLoan(null)
+        }}
+      >
+        မလုပ်တော့ပါ
+      </button>
+
+      <button type="submit" className="add-button">
+        သိမ်းမည်
+      </button>
+    </div>
+  </form>
+)}
+
+                </div>
+              )
+            })}
+          </>
+        )
+      })()}
+    </div>
+  ) : (
+    borrowers.length === 0 ? (
+      <div className="empty">
+        <div className="empty-icon">📒</div>
+        <h3>စာရင်း မရှိသေးပါ</h3>
+        <p>ပထမဆုံး ချေးယူသူကို ထည့်နိုင်ပါပြီ။</p>
+      </div>
+    ) : (
+
+ <>
+  <h3>လက်ရှိ အကြွေးကျန်သူများ</h3>
+
+  {borrowers.filter(b => {
+    const borrowerLoans = loans.filter(
+      loan => loan.borrower_id === b.id
+    )
+    const loanIds = borrowerLoans.map(loan => loan.id)
+    const debt = borrowerLoans.reduce(
+      (sum, loan) => sum + Number(loan.amount || 0), 0
+    )
+    const paid = repayments
+      .filter(p => loanIds.includes(p.loan_id))
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+
+    return debt - paid > 0.009
+  }).map(b => (
+    <div className="borrower-row" key={b.id}>
+      <strong>{b.name}</strong>
+      <p>{b.phone || 'ဖုန်းနံပါတ် မရှိပါ'}</p>
+      <button
+        type="button"
+        className="add-button"
+        onClick={() => setSelectedBorrower(b)}
+      >
+        Profile ကြည့်ရန် →
+      </button>
+    </div>
+  ))}
+
+  <h3>အကြွေးကြေပြီးသူများ (History)</h3>
+
+  {borrowers.filter(b => {
+    const borrowerLoans = loans.filter(
+      loan => loan.borrower_id === b.id
+    )
+    const loanIds = borrowerLoans.map(loan => loan.id)
+    const debt = borrowerLoans.reduce(
+      (sum, loan) => sum + Number(loan.amount || 0), 0
+    )
+    const paid = repayments
+      .filter(p => loanIds.includes(p.loan_id))
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+
+    return borrowerLoans.length > 0 && debt - paid <= 0.009
+  }).map(b => (
+    <div className="borrower-row" key={b.id}>
+      <strong>{b.name}</strong>
+      <p>{b.phone || 'ဖုန်းနံပါတ် မရှိပါ'}</p>
+      <button
+        type="button"
+        className="add-button"
+        onClick={() => setSelectedBorrower(b)}
+      >
+        History ကြည့်ရန် →
+      </button>
+    </div>
+  ))}
+</>
+    )
+  )}
+</section>
+</main>
+</div>
+  )
+}
+
+export default App
