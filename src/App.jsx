@@ -342,13 +342,16 @@ const { data: borrower, error: borrowerError } =
   await loadData()
 }
 
-  const totalDebt = loans.reduce((sum, loan) =>
-    sum + Number(loan.amount || 0), 0)
+ const balance = loans.reduce((sum, loan) => {
+  const paid = repayments
+    .filter(payment => payment.loan_id === loan.id)
+    .reduce((total, payment) => total + Number(payment.amount || 0), 0)
 
-  const totalPaid = repayments.reduce((sum, payment) =>
-    sum + Number(payment.amount || 0), 0)
+  return sum + Math.max(0, Number(loan.amount || 0) - paid)
+}, 0)
 
-  const balance = totalDebt - totalPaid
+const totalDebt = balance
+const totalPaid = 0
 
   if (loading) return <div className="app">ခဏစောင့်ပါ...</div>
 
