@@ -108,6 +108,7 @@ useEffect(() => {
     if (error) setMessage(error.message)
   }
 
+
 async function addRepayment(e) {
   e.preventDefault()
   setMessage('')
@@ -148,8 +149,8 @@ async function addRepayment(e) {
     .eq('borrower_id', currentLoan.borrower_id)
     .eq('owner_id', session.user.id)
 
-  if (loansError || !loans) {
-    setMessage('အကြွေးလက်ကျန် စစ်မရပါ။')
+  if (loansError || !loans || loans.length === 0) {
+    setMessage('အကြွေးစာရင်း စစ်မရပါ။')
     await loadData()
     return
   }
@@ -225,6 +226,7 @@ async function addRepayment(e) {
 
   await loadData()
 }
+
 
 async function addLoanToBorrower(e) {
   e.preventDefault()
