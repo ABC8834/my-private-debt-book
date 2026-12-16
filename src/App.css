@@ -408,3 +408,37 @@ select {
   color: #374151;
   font-size: 13px;
 }
+
+/* Mobile keyboard friendly form */
+
+.borrower-form {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+}
+
+.borrower-form input,
+.borrower-form textarea,
+.borrower-form select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: 16px;
+}
+
+@media (max-width: 600px) {
+  .borrower-form {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .borrower-form label {
+    font-size: 15px;
+  }
+
+  .borrower-form input {
+    min-height: 46px;
+  }
+}
