@@ -248,6 +248,7 @@ async function addRepayment(e) {
   setSelectedLoan(null)
 
   await loadData()
+  setSelectedBorrower(null)
 }
 
 
