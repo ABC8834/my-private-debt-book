@@ -442,3 +442,38 @@ select {
     min-height: 46px;
   }
 }
+
+/* Back to borrower list button */
+.cancel-button {
+  background: #1e3a8a !important;
+  color: #ffffff !important;
+  border: 2px solid #fbbf24 !important;
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  padding: 14px 20px !important;
+  box-shadow: 0 4px 10px rgba(30, 58, 138, 0.25);
+}
+
+.cancel-button:hover {
+  background: #1e40af !important;
+}
+.stats-container .stat-card:last-child {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, #ea580c, #fb923c);
+  border: none;
+  border-radius: 18px;
+  padding: 24px;
+  text-align: center;
+  box-shadow: 0 5px 15px rgba(234, 88, 12, 0.2);
+}
+
+.stats-container .stat-card:last-child span {
+  color: #ffedd5;
+  font-size: 16px;
+}
+
+.stats-container .stat-card:last-child h2 {
+  color: white;
+  font-size: 30px;
+  font-weight: 800;
+}
