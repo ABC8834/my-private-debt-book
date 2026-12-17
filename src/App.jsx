@@ -652,7 +652,14 @@ required
     placeholder="မှတ်ချက်ထည့်ပါ"
   />
 
-  <div className="form-actions">
+<div
+  className="form-actions"
+  style={{
+    position: 'relative',
+    top: '-25px',
+    zIndex: 10
+  }}
+>
     <button
       type="button"
       className="cancel-button"
@@ -901,7 +908,14 @@ required
                   onChange={e => setRepaymentNote(e.target.value)}
                 />
 
-                <div className="form-actions">
+<div
+  className="form-actions"
+  style={{
+    position: 'relative',
+    top: '-25px',
+    zIndex: 10
+  }}
+>
                   <button
                     type="button"
                     className="cancel-button"
