@@ -689,38 +689,6 @@ const totalPaid = 0
   </button>
 </form>
 
-<form onSubmit={updateBorrowerPhoto}>
-  <label>Profile ပုံထည့်ရန် / ပြောင်းရန်</label>
-  <input
-    type="file"
-    accept="image/*"
-    onChange={e => {
-      const file = e.target.files[0]
-      if (file) {
-        setProfilePhoto(file)
-        setPhotoPreview(URL.createObjectURL(file))
-      }
-    }}
-  />
-
-  {photoPreview && (
-    <img
-      src={photoPreview}
-      alt="Preview"
-      style={{
-        width: '100px',
-        height: '100px',
-        objectFit: 'cover',
-        borderRadius: '50%'
-      }}
-    />
-  )}
-
-  <button type="submit" className="add-button">
-    ပုံသိမ်းမည်
-  </button>
-</form>
-
 <h3>{selectedBorrower.name}</h3>
 <p>ဖုန်းနံပါတ် - {selectedBorrower.phone || 'မရှိပါ'}</p>
 
