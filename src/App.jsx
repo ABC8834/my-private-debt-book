@@ -132,53 +132,53 @@ useEffect(() => {
   }
 
 
+
 async function addRepayment(e) {
   e.preventDefault()
   setMessage('')
 
-  if (!selectedLoan || Number(repaymentAmount) <= 0) {
+  if (!selectedBorrower || Number(repaymentAmount) <= 0) {
     setMessage('ပြန်ဆပ်ငွေကို မှန်ကန်စွာ ဖြည့်ပါ။')
-    return
-  }
-
-  const { data: currentLoan, error: loanError } = await supabase
-    .from('loans')
-    .select('borrower_id')
-    .eq('id', selectedLoan)
-    .eq('owner_id', session.user.id)
-    .single()
-
-  if (loanError || !currentLoan) {
-    setMessage('အကြွေးမှတ်တမ်း ရှာမတွေ့ပါ။')
-    return
-  }
-
-  const { error } = await supabase.from('repayments').insert({
-    owner_id: session.user.id,
-    loan_id: selectedLoan,
-    amount: Number(repaymentAmount),
-    payment_date: paymentDate,
-    note: repaymentNote.trim()
-  })
-
-  if (error) {
-    setMessage('ပြန်ဆပ်ငွေ သိမ်းမရပါ: ' + error.message)
     return
   }
 
   const { data: loans, error: loansError } = await supabase
     .from('loans')
-    .select('id, amount')
-    .eq('borrower_id', currentLoan.borrower_id)
+    .select('id, amount, loan_date')
+    .eq('borrower_id', selectedBorrower.id)
     .eq('owner_id', session.user.id)
 
   if (loansError || !loans || loans.length === 0) {
-    setMessage('အကြွေးစာရင်း စစ်မရပါ။')
-    await loadData()
+    setMessage('အကြွေးစာရင်း ရှာမတွေ့ပါ။')
     return
   }
 
-  const loanIds = loans.map(loan => loan.id)
+  // Support both YYYY-MM-DD and DD/MM/YYYY loan-date formats.
+  const getLoanDateTime = value => {
+    if (!value) return 0
+
+    const dateText = String(value).trim()
+    let year
+    let month
+    let day
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateText)) {
+      ;[year, month, day] = dateText.split('-').map(Number)
+    } else {
+      const parts = dateText.split('/')
+      if (parts.length !== 3) return 0
+      ;[day, month, year] = parts.map(Number)
+    }
+
+    const timestamp = new Date(year, month - 1, day).getTime()
+    return Number.isFinite(timestamp) ? timestamp : 0
+  }
+
+  const orderedLoans = [...loans].sort(
+    (a, b) => getLoanDateTime(a.loan_date) - getLoanDateTime(b.loan_date)
+  )
+
+  const loanIds = orderedLoans.map(loan => loan.id)
 
   const { data: payments, error: paymentsError } = await supabase
     .from('repayments')
@@ -188,58 +188,50 @@ async function addRepayment(e) {
 
   if (paymentsError || !payments) {
     setMessage('ပြန်ဆပ်မှတ်တမ်း စစ်မရပါ။')
-    await loadData()
     return
   }
 
-  const allPaid = loans.every(loan => {
+  let remainingPayment = Number(repaymentAmount)
+  const newPayments = []
+
+  for (const loan of orderedLoans) {
     const paid = payments
       .filter(p => p.loan_id === loan.id)
-      .reduce((sum, p) => sum + Number(p.amount), 0)
+      .reduce((sum, p) => sum + Number(p.amount || 0), 0)
 
-    return Number(loan.amount) - paid <= 0.009
-  })
+    const balance = Math.max(0, Number(loan.amount) - paid)
 
-  if (allPaid) {
-    const { error: deletePaymentsError } = await supabase
-      .from('repayments')
-      .delete()
-      .in('loan_id', loanIds)
-      .eq('owner_id', session.user.id)
+    if (balance <= 0) continue
 
-    if (deletePaymentsError) {
-      setMessage('ပြန်ဆပ်မှတ်တမ်း ဖျက်မရပါ: ' + deletePaymentsError.message)
-      await loadData()
-      return
+    const allocated = Math.min(remainingPayment, balance)
+
+    if (allocated > 0) {
+      newPayments.push({
+        owner_id: session.user.id,
+        loan_id: loan.id,
+        amount: allocated,
+        payment_date: paymentDate,
+        note: repaymentNote.trim()
+      })
+
+      remainingPayment -= allocated
     }
 
-    const { error: deleteLoansError } = await supabase
-      .from('loans')
-      .delete()
-      .in('id', loanIds)
-      .eq('owner_id', session.user.id)
+    if (remainingPayment <= 0.009) break
+  }
 
-    if (deleteLoansError) {
-      setMessage('အကြွေးမှတ်တမ်း ဖျက်မရပါ: ' + deleteLoansError.message)
-      await loadData()
-      return
-    }
+  if (remainingPayment > 0.009) {
+    setMessage('ပြန်ဆပ်ငွေသည် ကျန်ရှိသောအကြွေးထက် များနေပါသည်။')
+    return
+  }
 
-    const { error: deleteBorrowerError } = await supabase
-      .from('borrowers')
-      .delete()
-      .eq('id', currentLoan.borrower_id)
-      .eq('owner_id', session.user.id)
+  const { error } = await supabase
+    .from('repayments')
+    .insert(newPayments)
 
-    if (deleteBorrowerError) {
-      setMessage('လူအမည် ဖျက်မရပါ: ' + deleteBorrowerError.message)
-      await loadData()
-      return
-    }
-
-    setMessage('အကြွေးအားလုံးကျေပြီး မှတ်တမ်းအားလုံး ဖျက်ပြီးပါပြီ။')
-  } else {
-    setMessage('ပြန်ဆပ်ငွေ သိမ်းပြီးပါပြီ။')
+  if (error) {
+    setMessage('ပြန်ဆပ်ငွေ သိမ်းမရပါ: ' + error.message)
+    return
   }
 
   setRepaymentAmount('')
@@ -249,6 +241,8 @@ async function addRepayment(e) {
 
   await loadData()
   setSelectedBorrower(null)
+
+  setMessage('ပြန်ဆပ်ငွေ အောင်မြင်စွာ သိမ်းပြီးပါပြီ။')
 }
 
 
@@ -423,6 +417,23 @@ async function updateBorrowerPhoto(e) {
 
 const totalDebt = balance
 const totalPaid = 0
+const activeBorrowerCount = borrowers.filter(b => {
+  const borrowerLoans = loans.filter(
+    loan => loan.borrower_id === b.id
+  )
+
+  const loanIds = borrowerLoans.map(loan => loan.id)
+
+  const debt = borrowerLoans.reduce(
+    (sum, loan) => sum + Number(loan.amount || 0), 0
+  )
+
+  const paid = repayments
+    .filter(p => loanIds.includes(p.loan_id))
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+
+  return debt - paid > 0.009
+}).length
 
   if (loading) return <div className="app">ခဏစောင့်ပါ...</div>
 
@@ -454,19 +465,22 @@ const totalPaid = 0
 
   return (
     <div className="app">
-      <header className="header">
-        <div className="brand">
-          <div className="brand-icon">M</div>
-          <div>
-            <h2>My Private Debt Book</h2>
-            <p>ကိုယ်ပိုင် အကြွေးစာရင်း</p>
-          </div>
-        </div>
-        <div className="currency">RM (MYR)</div>
-        <button onClick={logout}>ထွက်မည်</button>
-      </header>
+{!selectedBorrower && !showForm && (
+  <header className="header">
+    <div className="brand">
+      <div className="brand-icon">M</div>
+      <div>
+        <h2>My Private Debt Book</h2>
+        <p>ကိုယ်ပိုင် အကြွေးစာရင်း</p>
+      </div>
+    </div>
+    <div className="currency">RM (MYR)</div>
+    <button onClick={logout}>ထွက်မည်</button>
+  </header>
+)}
 
       <main className="main">
+{!showForm && !selectedBorrower && (
         <div className="welcome">
           <div>
             <h1>မင်္ဂလာပါ 👋</h1>
@@ -477,24 +491,28 @@ const totalPaid = 0
             + လူသစ်ထည့်ရန်
           </button>
         </div>
+        )}
 
-<div className="debt-banner">
-  <div>
-    <p>စုစုပေါင်း ကျန်ရှိသောအကြွေး</p>
-    <h1>RM {balance.toLocaleString()}</h1>
-    <span>လက်ရှိ အကြွေးစာရင်း</span>
+{!showForm && !selectedBorrower && (
+  <div className="debt-banner">
+    <div>
+      <p>စုစုပေါင်း ကျန်ရှိသောအကြွေး</p>
+      <h1>RM {balance.toLocaleString()}</h1>
+      <span>လက်ရှိ အကြွေးစာရင်း</span>
+    </div>
+    <div className="debt-banner-icon">💰</div>
   </div>
-  <div className="debt-banner-icon">💰</div>
-</div>
+)}
 
-<section className="stats-container">
+{!showForm && !selectedBorrower && (
+  <section className="stats-container">
           <div className="stat-card">
             <span>စုစုပေါင်း ချေးငွေ</span>
             <h2>RM {totalDebt.toLocaleString()}</h2>
           </div>
           <div className="stat-card">
-            <span>ချေးယူသူဦးရေ</span>
-            <h2>{borrowers.length} ဦး</h2>
+<span>ချေးယူသူဦးရေ</span>
+<h2>{activeBorrowerCount} ဦး</h2>
           </div>
 
           <div className="stat-card">
@@ -502,12 +520,20 @@ const totalPaid = 0
             <h2>RM {balance.toLocaleString()}</h2>
           </div>
         </section>
+        )}
 
         {message && <p>{message}</p>}
 
         {showForm && (
 
 <form className="borrower-form" onSubmit={addBorrower}>
+  <button
+  type="button"
+  className="cancel-button"
+  onClick={() => setShowForm(false)}
+>
+  ← စာရင်းသို့ပြန်သွားရန်
+</button>
   <h2>ချေးယူသူအသစ်နှင့် အကြွေးစာရင်းထည့်ရန်</h2>
 
   <label>ချေးယူသူအမည်</label>
@@ -569,15 +595,16 @@ const totalPaid = 0
 
   <label>စုစုပေါင်းတန်ဖိုး (RM)</label>
   <input
-    type="number"
-    min="0.01"
-    step="0.01"
-    value={amount}
-    onChange={e => setAmount(e.target.value)}
-    placeholder="ဥပမာ - 500"
-    required
-  />
-
+type="number"
+min="0.01"
+step="0.01"
+inputMode="decimal"
+value={amount}
+onChange={e => setAmount(e.target.value)}
+onWheel={e => e.currentTarget.blur()}
+placeholder="ဥပမာ - 500"
+required
+/>
   <label>ချေးယူသည့်နေ့ (နေ့/လ/နှစ်)</label>
   <input
     type="text"
@@ -610,7 +637,7 @@ const totalPaid = 0
         )}
 
 <section className="list-section">
-{!showForm && <h2>ချေးယူသူများစာရင်း</h2>}
+{!showForm && !selectedBorrower && <h2>ချေးယူသူများစာရင်း</h2>}
 
   {selectedBorrower ? (
     <div className="borrower-form">
@@ -757,14 +784,16 @@ const totalPaid = 0
     />
 
     <label>ငွေပမာဏ (RM)</label>
-    <input
-      type="number"
-      min="0.01"
-      step="0.01"
-      value={newLoanAmount}
-      onChange={e => setNewLoanAmount(e.target.value)}
-      required
-    />
+<input
+  type="number"
+  min="0.01"
+  step="0.01"
+  inputMode="decimal"
+  value={newLoanAmount}
+  onChange={e => setNewLoanAmount(e.target.value)}
+  onWheel={e => e.currentTarget.blur()}
+  required
+/>
 
     <label>ချေးယူသည့်နေ့</label>
     <input
@@ -799,6 +828,67 @@ const totalPaid = 0
   </form>
 )}
 
+            <button
+              type="button"
+              className="add-button"
+              onClick={() => {
+                setSelectedLoan(null)
+                setShowRepaymentForm(true)
+              }}
+            >
+              + ပြန်ဆပ်ငွေထည့်ရန်
+            </button>
+
+            {showRepaymentForm && (
+              <form className="borrower-form" onSubmit={addRepayment}>
+                <h3>ပြန်ဆပ်ငွေထည့်ရန်</h3>
+
+                <label>ပြန်ဆပ်ငွေ (RM)</label>
+<input
+  type="number"
+  min="0.01"
+  step="0.01"
+  inputMode="decimal"
+  value={repaymentAmount}
+  onChange={e => setRepaymentAmount(e.target.value)}
+  onWheel={e => e.currentTarget.blur()}
+  required
+/>
+
+                <label>ပြန်ဆပ်သည့်နေ့</label>
+                <input
+                  type="date"
+                  lang="en-GB"
+                  value={paymentDate}
+                  onChange={e => setPaymentDate(e.target.value)}
+                  required
+                />
+
+                <label>မှတ်ချက်</label>
+                <input
+                  value={repaymentNote}
+                  onChange={e => setRepaymentNote(e.target.value)}
+                />
+
+                <div className="form-actions">
+                  <button
+                    type="button"
+                    className="cancel-button"
+                    onClick={() => {
+                      setShowRepaymentForm(false)
+                      setSelectedLoan(null)
+                    }}
+                  >
+                    မလုပ်တော့ပါ
+                  </button>
+
+                  <button type="submit" className="add-button">
+                    သိမ်းမည်
+                  </button>
+                </div>
+              </form>
+            )}
+
             {profileLoans.map(loan => {
               const loanPayments = profilePayments.filter(
                 payment => payment.loan_id === loan.id
@@ -830,66 +920,6 @@ const totalPaid = 0
                       </p>
                     ))
                   )}
-
-                  <button
-                    type="button"
-                    className="add-button"
-                    onClick={() => {
-                      setSelectedLoan(loan.id)
-                      setShowRepaymentForm(true)
-                    }}
-                  >
-                    + ပြန်ဆပ်ငွေထည့်ရန်
-                  </button>
-
-{showRepaymentForm && selectedLoan === loan.id && (
-  <form className="borrower-form" onSubmit={addRepayment}>
-    <h3>ပြန်ဆပ်ငွေထည့်ရန်</h3>
-
-    <label>ပြန်ဆပ်ငွေ (RM)</label>
-    <input
-      type="number"
-      min="0.01"
-      step="0.01"
-      value={repaymentAmount}
-      onChange={e => setRepaymentAmount(e.target.value)}
-      required
-    />
-
-    <label>ပြန်ဆပ်သည့်နေ့</label>
-    <input
-type="date"
-lang="en-GB"
-      value={paymentDate}
-      onChange={e => setPaymentDate(e.target.value)}
-      required
-    />
-
-    <label>မှတ်ချက်</label>
-    <input
-      value={repaymentNote}
-      onChange={e => setRepaymentNote(e.target.value)}
-    />
-
-    <div className="form-actions">
-      <button
-        type="button"
-        className="cancel-button"
-        onClick={() => {
-          setShowRepaymentForm(false)
-          setSelectedLoan(null)
-        }}
-      >
-        မလုပ်တော့ပါ
-      </button>
-
-      <button type="submit" className="add-button">
-        သိမ်းမည်
-      </button>
-    </div>
-  </form>
-)}
-
                 </div>
               )
             })}
