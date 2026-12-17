@@ -495,10 +495,7 @@ const totalPaid = 0
             <span>ချေးယူသူဦးရေ</span>
             <h2>{borrowers.length} ဦး</h2>
           </div>
-          <div className="stat-card">
-            <span>ပြန်ရရှိပြီးငွေ</span>
-            <h2>RM {totalPaid.toLocaleString()}</h2>
-          </div>
+
           <div className="stat-card">
             <span>ကျန်ရှိသောအကြွေး</span>
             <h2>RM {balance.toLocaleString()}</h2>
