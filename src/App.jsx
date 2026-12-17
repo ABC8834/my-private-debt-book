@@ -2,6 +2,33 @@ import { useState, useEffect } from 'react'
 import './App.css'
 import { supabase } from './supabase'
 
+async function compressImage(file) {
+  const image = await createImageBitmap(file)
+
+  const maxSize = 1200
+  const scale = Math.min(
+    1,
+    maxSize / Math.max(image.width, image.height)
+  )
+
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.width * scale)
+  canvas.height = Math.round(image.height * scale)
+
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  image.close()
+
+  const blob = await new Promise(resolve =>
+    canvas.toBlob(resolve, 'image/jpeg', 0.75)
+  )
+
+  if (!blob) throw new Error('ဓာတ်ပုံပြင်ဆင်မရပါ။')
+
+  return new File([blob], 'profile-photo.jpg', {
+    type: 'image/jpeg'
+  })
+}
 function App() {
   const [session, setSession] = useState(null)
   const [email, setEmail] = useState('')
@@ -311,7 +338,9 @@ if (profilePhoto) {
   const { data: uploadedPhoto, error: photoError } =
     await supabase.storage
       .from('profile-photos')
-      .upload(filePath, profilePhoto)
+.upload(filePath, await compressImage(profilePhoto), {
+  contentType: 'image/jpeg'
+})
 
   if (photoError) {
     setMessage('ဓာတ်ပုံသိမ်းမရပါ: ' + photoError.message)
@@ -377,7 +406,9 @@ async function updateBorrowerPhoto(e) {
 
   const { data, error } = await supabase.storage
     .from('profile-photos')
-    .upload(filePath, profilePhoto)
+.upload(filePath, await compressImage(profilePhoto), {
+  contentType: 'image/jpeg'
+})
 
   if (error) {
     setMessage('ဓာတ်ပုံသိမ်းမရပါ: ' + error.message)
