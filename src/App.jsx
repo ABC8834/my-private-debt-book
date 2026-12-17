@@ -985,9 +985,24 @@ required
     const paid = repayments
       .filter(p => loanIds.includes(p.loan_id))
       .reduce((sum, p) => sum + Number(p.amount || 0), 0)
-
     return debt - paid > 0.009
-  }).map(b => {
+}).sort((a, b) => {
+  const getRemaining = borrower => {
+    const borrowerLoans = loans.filter(
+      loan => loan.borrower_id === borrower.id
+    )
+
+    return borrowerLoans.reduce((sum, loan) => {
+      const paid = repayments
+        .filter(p => p.loan_id === loan.id)
+        .reduce((total, p) => total + Number(p.amount || 0), 0)
+
+      return sum + Math.max(0, Number(loan.amount) - paid)
+    }, 0)
+  }
+
+  return getRemaining(b) - getRemaining(a)
+}).map(b => {
     const borrowerLoans = loans.filter(
       loan => loan.borrower_id === b.id
     )
