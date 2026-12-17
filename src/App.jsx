@@ -365,6 +365,53 @@ const { data: borrower, error: borrowerError } =
   await loadData()
 }
 
+async function updateBorrowerPhoto(e) {
+  e.preventDefault()
+
+  if (!selectedBorrower || !profilePhoto) {
+    setMessage('ဓာတ်ပုံရွေးပေးပါ။')
+    return
+  }
+
+  if (!session?.user?.id) {
+    setMessage('အကောင့်ပြန်ဝင်ပါ။')
+    return
+  }
+
+  const filePath = `${session.user.id}/${Date.now()}-${profilePhoto.name}`
+
+  const { data, error } = await supabase.storage
+    .from('profile-photos')
+    .upload(filePath, profilePhoto)
+
+  if (error) {
+    setMessage('ဓာတ်ပုံသိမ်းမရပါ: ' + error.message)
+    return
+  }
+
+  const { error: updateError } = await supabase
+    .from('borrowers')
+    .update({ photo_path: data.path })
+    .eq('id', selectedBorrower.id)
+    .eq('owner_id', session.user.id)
+
+  if (updateError) {
+    setMessage('Profile ပုံပြောင်းမရပါ: ' + updateError.message)
+    return
+  }
+
+  setSelectedBorrower({
+    ...selectedBorrower,
+    photo_path: data.path
+  })
+
+  setProfilePhoto(null)
+  setPhotoPreview('')
+  setMessage('Profile ပုံ အောင်မြင်စွာ သိမ်းပြီးပါပြီ။')
+
+  await loadData()
+}
+
  const balance = loans.reduce((sum, loan) => {
   const paid = repayments
     .filter(payment => payment.loan_id === loan.id)
@@ -579,7 +626,7 @@ const totalPaid = 0
 
 <h2>အကြွေးသမား Profile</h2>
 
-{profilePhotoUrl && (
+{profilePhotoUrl ? (
   <img
     src={profilePhotoUrl}
     alt="Profile"
@@ -592,7 +639,87 @@ const totalPaid = 0
       display: 'block'
     }}
   />
+) : (
+  <div style={{
+    width: '120px',
+    height: '120px',
+    borderRadius: '50%',
+    background: '#ecfdf5',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    margin: '10px auto',
+    fontSize: '40px'
+  }}>
+    👤
+  </div>
 )}
+
+
+<form onSubmit={updateBorrowerPhoto} className="borrower-form">
+  <label>Profile ပုံထည့်ရန် / ပြောင်းရန်</label>
+
+  <input
+    type="file"
+    accept="image/*"
+    onChange={e => {
+      const file = e.target.files[0]
+      if (file) {
+        setProfilePhoto(file)
+        setPhotoPreview(URL.createObjectURL(file))
+      }
+    }}
+  />
+
+  {photoPreview && (
+    <img
+      src={photoPreview}
+      alt="Preview"
+      style={{
+        width: '100px',
+        height: '100px',
+        objectFit: 'cover',
+        borderRadius: '50%'
+      }}
+    />
+  )}
+
+  <button type="submit" className="add-button">
+    ပုံသိမ်းမည်
+  </button>
+</form>
+
+<form onSubmit={updateBorrowerPhoto}>
+  <label>Profile ပုံထည့်ရန် / ပြောင်းရန်</label>
+  <input
+    type="file"
+    accept="image/*"
+    onChange={e => {
+      const file = e.target.files[0]
+      if (file) {
+        setProfilePhoto(file)
+        setPhotoPreview(URL.createObjectURL(file))
+      }
+    }}
+  />
+
+  {photoPreview && (
+    <img
+      src={photoPreview}
+      alt="Preview"
+      style={{
+        width: '100px',
+        height: '100px',
+        objectFit: 'cover',
+        borderRadius: '50%'
+      }}
+    />
+  )}
+
+  <button type="submit" className="add-button">
+    ပုံသိမ်းမည်
+  </button>
+</form>
 
 <h3>{selectedBorrower.name}</h3>
 <p>ဖုန်းနံပါတ် - {selectedBorrower.phone || 'မရှိပါ'}</p>
